@@ -6,6 +6,8 @@ Chess against a friend, or the computer, on the in-game phone: a [FruitBasket](h
 app that plays on [Lichess](https://lichess.org) through its official [Board API](https://lichess.org/api#tag/Board).
 The board is drawn on the phone and played with the controller.
 
+![A game against the computer in Fruit Chess on the phone in GTA VI](docs/on-the-phone.jpg)
+
 ![The board as the app draws it: the start, a piece picked up with its squares marked, and the promotion chooser](docs/board.png)
 
 *The board as the app draws it (made by the drawing test on a PC, not a screenshot from the console).*
