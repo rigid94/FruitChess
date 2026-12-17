@@ -29,13 +29,13 @@ void signin_authorize_url(const char *url) { snprintf(g_authorize, sizeof g_auth
 
 static const char PAGE_HEAD[] =
     "<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
-    "<title>Fruit Chess sign-in</title><style>body{font:16px/1.45 system-ui,sans-serif;background:#161512;color:#e8e6e1;margin:0}"
+    "<title>FruitChess sign-in</title><style>body{font:16px/1.45 system-ui,sans-serif;background:#161512;color:#e8e6e1;margin:0}"
     "main{max-width:34em;margin:auto;padding:1.2em}h1{font-size:1.4em}input{font:inherit;width:100%;box-sizing:border-box;padding:.6em;"
     "margin:.3em 0 1em;border-radius:.5em;border:1px solid #555;background:#262421;color:inherit}button,a.b{font:inherit;padding:.7em 1.4em;"
     "border:0;border-radius:.5em;background:#629924;color:#fff;text-decoration:none;display:inline-block}"
-    ".m{padding:.8em;border-radius:.5em;background:#262421}small{color:#a09d98}a{color:#9bc45c}details{margin-top:2em}</style><main><h1>Fruit Chess sign-in</h1>";
+    ".m{padding:.8em;border-radius:.5em;background:#262421}small{color:#a09d98}a{color:#9bc45c}details{margin-top:2em}</style><main><h1>FruitChess sign-in</h1>";
 static const char PAGE_FORM[] =
-    "<p>Fruit Chess plays on Lichess with your Lichess account, through Lichess's official Board API. It is not made by Lichess.</p>"
+    "<p>FruitChess plays on Lichess with your Lichess account, through Lichess's official Board API. It is not made by Lichess.</p>"
     "<p><a class=b href=/go>Sign in with Lichess</a></p>"
     "<p><small>Lichess will ask you to approve &ldquo;" SIGNIN_CLIENT "&rdquo; for playing games and challenges, then send you back to this page. "
     "The console keeps the sign-in in plain text in the app's folder. Sign out on the phone, or at lichess.org/account/security, to end it.</small></p>"

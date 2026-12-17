@@ -75,10 +75,10 @@ int phone_pref_set_int(const char *key, int value) { char *v = pref(key, 1); if 
 int phone_pref_set_text(const char *key, const char *value) { char *v = pref(key, 1); if (v) snprintf(v, 128, "%s", value); return 0; }
 int phone_pref_save(void) { return 0; }
 
-// ---- the live page (page 1) and the controller
+// ---- the live page (page 3, as in the Makefile) and the controller
 static uint16_t g_held, g_pressed;
 int phone_live_picture_supported(void) { return 1; }
-int phone_live_picture_visible(void) { return g_shown && g_page == 1; }
+int phone_live_picture_visible(void) { return g_shown && g_page == 3; }
 void stub_pad(uint16_t held) { g_pressed |= held & ~g_held; g_held = held; }
 int phone_pad_state(uint16_t *held, uint16_t *pressed) {
     if (!phone_live_picture_visible()) { *held = *pressed = g_pressed = 0; return 0; }

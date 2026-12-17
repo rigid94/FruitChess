@@ -11,8 +11,8 @@ NET_SRCS := net/conn.c net/http.c net/stream.c net/rng.c
 LI_SRCS  := json.c lichess.c signin.c
 GAME_SRCS := chess.c draw.c bc7.c
 APP_SRCS := $(NET_SRCS) $(LI_SRCS) $(GAME_SRCS)
-# page 1, the board, is the live page: its picture is repainted and the controller is read there
-APP_CFLAGS := -DPHONE_LIVE_PAGE=1 -DPHONE_LIVE_PAD=1 -Inet -I. -Ivendor/bearssl/inc
+# page 3, the board, is the live page: its picture is repainted and the controller is read there
+APP_CFLAGS := -DPHONE_LIVE_PAGE=3 -DPHONE_LIVE_PAD=1 -Inet -I. -Ivendor/bearssl/inc
 APP_LIBS := build/libbearssl.a -lSceNet -lSceRandom
 # FruitBasket's source (its SDK builds the app): a clone next to this folder, or FRUITBASKET=/path/to/FruitBasket
 FRUITBASKET ?= ../FruitBasket

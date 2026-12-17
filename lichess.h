@@ -4,7 +4,7 @@
 #pragma once
 #include <stddef.h>
 
-#define LI_AGENT "FruitChess/0.1 (github.com/rigid94)"
+#define LI_AGENT "FruitChess/0.2 (github.com/rigid94)"
 #define LI_NAME 40
 #define LI_MOVES 6000
 enum { LI_SIGNED_OUT, LI_CONNECTING, LI_ONLINE, LI_BAD_TOKEN, LI_OFFLINE };

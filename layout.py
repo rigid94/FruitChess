@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Fruit Chess: chess on Lichess from the phone, against a friend or the computer.
-Pages: 0 Home, 1 Board (the live page: its picture is slot 0, which app.c repaints, and the D-pad is read directly),
-2 Game menu, 3 Lichess account. The texts and ints mean different things on different pages (app.c: paint_*):
-  Home    TEXT 0 status, 1 opponent, 2 time, 4 color, 5 the sent challenge, 6 the incoming one, 7 the game to continue,
-          8 the computer's level, 9 the account; INT 0 a challenge is waiting, 1 a game to continue, 2 more than one
-  Board   TEXT 0 status, 1 the top player, 2 the bottom player, 4 the top clock, 5 the bottom clock
-  Menu    TEXT 0 status, 5 draw, 6 resign, 7 claim; INT 0 the game is on, 1 a win can be claimed
-  Account TEXT 0 how to sign in / who is signed in; INT 0 signed in"""
+"""FruitChess: chess on Lichess from the phone, against a friend or the computer.
+Pages: 0 Play, 1 Practice, 2 Settings (the tabs), 3 Board (the live page: its picture is slot 0, which app.c
+repaints, and the D-pad is read directly), 4 Game menu, and About (the link at the top right of each tab).
+The texts and ints mean different things on different pages (app.c: paint_*):
+  Play     TEXT 0 status, 1 opponent, 2 time, 4 color, 5 the sent challenge, 6 the incoming one, 7 the game to continue;
+           INT 0 a challenge is waiting, 1 a game to continue, 2 more than one
+  Practice TEXT 0 status, 2 time, 4 color, 7 the game to continue, 8 the computer's level; INT 1, 2 as on Play
+  Settings TEXT 0 how to sign in / who is signed in; INT 0 signed in
+  Board    TEXT 0 status, 1 the top player, 2 the bottom player, 4 the top clock, 5 the bottom clock
+  Menu     TEXT 0 status, 5 draw, 6 resign, 7 claim; INT 0 the game is on, 1 a win can be claimed"""
 import os, sys
 # FruitBasket's layout tools: from the clone the Makefile names (FRUITBASKET), by default next to this folder
 sys.path.insert(0, os.path.join(os.environ.get('FRUITBASKET') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'FruitBasket'), 'sdk', 'layout'))
@@ -15,10 +17,35 @@ from phonekit.look import pt
 from phonekit.ui import *
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+PLAY, PRACTICE, SETTINGS, BOARD, MENU = range(5)
+
+# ---- the tab icons: the app's own knight, a computer, and the look's sliders
+_icon = look.icon
+def icon(kind):
+    from PIL import Image, ImageDraw
+    w = (255, 255, 255, 255); im = Image.new('RGBA', (512, 512), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+    if kind == 'knight':
+        sys.path.insert(0, os.path.join(HERE, 'tools')); import make_pieces
+        body, _, inner = make_pieces.masks(dict(make_pieces.PIECES)['N'], 512)
+        im.paste(Image.new('RGBA', im.size, w), (0, 0), body); im.paste(Image.new('RGBA', im.size, (0, 0, 0, 0)), (0, 0), inner)
+    elif kind == 'computer':
+        d.rounded_rectangle((66, 92, 446, 350), 30, outline=w, width=34)
+        d.rectangle((234, 350, 278, 412), fill=w); d.rounded_rectangle((156, 396, 356, 430), 17, fill=w)
+    else: return _icon(kind)
+    return im
+look.icon = icon
+
 ICON = os.path.join(HERE, 'icon.png')   # our own drawing (tools/make_icon.py)
-app = App(name='Fruit Chess', slug='fruitchess', glyph='APP_ICON_AI_ASSISTANT_SMALL', icon=ICON, version='0.1', author='rigid94',
+TABS = [('Play', 'knight'), ('Practice', 'computer'), ('Settings', 'sliders')]
+app = App(name='FruitChess', slug='fruitchess', glyph='APP_ICON_AI_ASSISTANT_SMALL', icon=ICON, version='0.2', author='rigid94',
           description='Play chess on Lichess against a friend or the computer, on the phone',
-          keep_circle=(1,), parents={2: 1}, **look.app_args())
+          # (the game's text runs wider than the preview's: every line here is kept short)
+          about=dict(by='by rigid94',
+                     links=[('FruitChess', 'rigid94', 'https://github.com/rigid94/FruitChess')],
+                     sections=[('Lichess', ['Plays through the Board API', 'Not made by Lichess']),
+                               ('Credits', ['FruitBasket by hadobedo', 'BearSSL by Thomas Pornin'])],
+                     note='Made with FruitBasket SDK'),
+          keep_circle=(BOARD,), parents={MENU: BOARD, ABOUT: UP}, **look.app_args(tabs=len(TABS)))
 
 def still():
     """What the Board page shows until the first picture arrives: the empty board."""
@@ -30,14 +57,27 @@ def still():
     return im
 BOARD_TEX = app.picture(still(), 256, slot='BOARD')   # the first picture: slot 0, the live page's
 
-look.use(app, {0: 'Fruit Chess', 1: 'Game', 2: 'Game menu', 3: 'Lichess account'})
+TITLES = {PLAY: 'Play', PRACTICE: 'Practice', SETTINGS: 'Settings', BOARD: 'Game', MENU: 'Game menu'}
+look.use(app, TITLES, TABS)
+# In a game there is no About and no tab bar: the board must be the only thing on its page that can take the focus,
+# or the D-pad would walk off to a tab and Cross would open it in the middle of a move.
+_bar, _tabs = app.header_items, app.footer_items
+def in_game(): return app.current_page in (BOARD, MENU)
+app.header_items = lambda: _bar()[:1] if in_game() else _bar()   # (the title comes first)
+app.footer_items = lambda: _tabs() if app.current_page <= SETTINGS else []   # (pages that share a bar must be a run: not About, which has Back)
 
 def status(name):
     return label(name, ' ', 'WIDGET_SUBHEADER_TEXT', LP(m=(pt(15), pt(14), pt(15), pt(8))), color=look.GRAY, size=pt(15), binding=bind_text(TEXT(0)), wrap=True)
 
+def games(name):
+    """The games going on at Lichess: on Play and on Practice."""
+    return [look.section('TXT_Games', 'Your games'), look.group(name, [
+        look.cell('ROW_Continue', 'Continue', value_binding=bind_text(TEXT(7)), ev='FC_CONTINUE', enabled=INT(1)),
+        look.cell('ROW_Next', 'Show another game', ev='FC_NEXT', enabled=INT(2), sep=False)])]
+
 @app.screen
-def home():
-    play = look.group('Play', [
+def play():
+    friend = look.group('Play', [
         look.cell('ROW_Opponent', 'Opponent', value_binding=bind_text(TEXT(1)), text_color=look.LINK, ev='FC_OPPONENT'),
         look.cell('ROW_Time', 'Time', value_binding=bind_text(TEXT(2)), ev='FC_TIME', adjust=True),
         look.cell('ROW_Color', 'You play', value_binding=bind_text(TEXT(4)), ev='FC_COLOR', adjust=True),
@@ -45,16 +85,24 @@ def home():
     incoming = look.group('Incoming', [
         look.cell('ROW_Accept', 'Accept', value_binding=bind_text(TEXT(6)), ev='FC_ACCEPT', enabled=INT(0)),
         look.cell('ROW_Decline', 'Decline', ev='FC_DECLINE', enabled=INT(0), sep=False)])
-    games = look.group('Games', [
-        look.cell('ROW_Continue', 'Continue', value_binding=bind_text(TEXT(7)), ev='FC_CONTINUE', enabled=INT(1)),
-        look.cell('ROW_Next', 'Show another game', ev='FC_NEXT', enabled=INT(2), sep=False)])
+    return stack('STACK_Play', [status('TXT_Status'), look.section('TXT_Play', 'Play a friend'), friend,
+                                look.section('TXT_Incoming', 'Challenge for you'), incoming] + games('Games'), LP(), padding=0)
+
+@app.page(PRACTICE)
+def practice():
     computer = look.group('Computer', [
         look.cell('ROW_Level', 'Level', value_binding=bind_text(TEXT(8)), ev='FC_LEVEL', adjust=True),
-        look.cell('ROW_Computer', 'Play the computer', text_color=look.LINK, ev='FC_COMPUTER', sep=False)])
-    account = look.group('Account', [look.cell('ROW_Account', 'Lichess account', value_binding=bind_text(TEXT(9)), ev='FC_ACCOUNT', sep=False)])
-    return stack('STACK_Home', [status('TXT_Status'), look.section('TXT_Play', 'Play a friend'), play, look.section('TXT_Incoming', 'Challenge for you'), incoming,
-                                look.section('TXT_Games', 'Your games'), games, look.section('TXT_Computer', 'Practice'), computer,
-                                look.section('TXT_Account', 'Account'), account], LP(), padding=0)
+        look.cell('ROW_PTime', 'Time', value_binding=bind_text(TEXT(2)), ev='FC_PTIME', adjust=True),
+        look.cell('ROW_PColor', 'You play', value_binding=bind_text(TEXT(4)), ev='FC_PCOLOR', adjust=True),
+        look.cell('ROW_Computer', 'Start the game', text_color=look.LINK, ev='FC_COMPUTER', sep=False)])
+    return stack('STACK_Practice', [status('TXT_PracticeStatus'), look.section('TXT_Computer', 'Against the computer'), computer] + games('PGames'), LP(), padding=0)
+
+@app.page(SETTINGS)
+def settings():
+    rows = look.group('Session', [look.cell('ROW_SignOut', 'Sign out', text_color=look.RED, ev='FC_SIGNOUT', enabled=INT(0), sep=False)])
+    note = label('TXT_Note', 'You and your opponent each need a free Lichess account. Games start at 5 minutes a side: Lichess does not allow faster ones in apps like this.',
+                 'WIDGET_SUBHEADER_TEXT', LP(m=(pt(15), pt(18), pt(15), 0)), color=look.GRAY, size=pt(13), wrap=True)
+    return stack('STACK_Settings', [look.section('TXT_Account', 'Lichess account'), status('TXT_AccountStatus'), rows, note], LP(), padding=0)
 
 def player(name, who, clock):
     """One player's line: the name on the left, the clock on the right."""
@@ -62,7 +110,7 @@ def player(name, who, clock):
         label('TXT_Who', ' ', 'WIDGET_SUBHEADER_TEXT', LP(ha='HALIGN_LEFT', va='VALIGN_CENTER', m=(pt(12), 0, pt(90), 0)), color=look.INK, size=pt(17), binding=bind_text(who), ellipsis=True, fit=True),
         label('TXT_Clock', ' ', 'WIDGET_HEADER_TEXT', LP(ha='HALIGN_RIGHT', va='VALIGN_CENTER', m=(0, 0, pt(12), 0)), color=look.INK, size=pt(20), halign='RIGHT', binding=bind_text(clock))], LP(h=pt(38)))
 
-@app.page(1)
+@app.page(BOARD)
 def board():
     # The board takes the page's focus (its Cross is read from the controller, like the D-pad): nothing else here can.
     square = panel('PAN_Board', [rect('RECT_Hilite', color=look.HILITE, lp=FILL(), binding=focus_binding()),
@@ -73,7 +121,7 @@ def board():
     return stack('STACK_Board', [player('PAN_Top', TEXT(1), TEXT(4)), stack('NAV_Board', [square], LP(), padding=0, behaviors=[nav(None)]),
                                  player('PAN_Bottom', TEXT(2), TEXT(5)), status('TXT_GameStatus'), hint], LP(), padding=0)
 
-@app.page(2)
+@app.page(MENU)
 def menu():
     rows = look.group('Menu', [
         look.cell('ROW_Back', 'Back to the board', text_color=look.LINK, ev='FC_BACK'),
@@ -83,20 +131,14 @@ def menu():
         look.cell('ROW_Flip', 'Turn the board around', ev='FC_FLIP', sep=False)])
     return stack('STACK_Menu', [status('TXT_MenuStatus'), rows], LP(), padding=0)
 
-@app.page(3)
-def account():
-    rows = look.group('Session', [look.cell('ROW_SignOut', 'Sign out', text_color=look.RED, ev='FC_SIGNOUT', enabled=INT(0), sep=False)])
-    note = label('TXT_Note', 'Fruit Chess plays on lichess.org through its official Board API, with your own free Lichess account. Your opponent needs a Lichess account too. It is not made by Lichess. Bullet games are not offered: Lichess does not allow them for apps like this one.',
-                 'WIDGET_SUBHEADER_TEXT', LP(m=(pt(15), pt(18), pt(15), 0)), color=look.GRAY, size=pt(13), wrap=True)
-    return stack('STACK_Account', [status('TXT_AccountStatus'), rows, note], LP(), padding=0)
-
-# Sample values for the PC preview (sdk/tools/render.py --state home|board|menu|account, with --int PhoneNav._widgetHeaderText=<page>)
+# Sample values for the PC preview (sdk/tools/render.py --state play|practice|settings|board|menu, with --int PhoneNav._widgetHeaderText=<page>)
 PREVIEW_STATES = {
-    'home': {'texts': {TEXT(0): 'Signed in as Kiwi.', TEXT(1): 'Mango', TEXT(2): '10 min', TEXT(4): 'Random', TEXT(5): ' ', TEXT(6): 'Mango (1612), 10+0',
-                       TEXT(7): 'Mango, your move', TEXT(8): '3 of 8', TEXT(9): 'Kiwi'}, 'ints': {INT(0): 1, INT(1): 1, INT(2): 0}},
+    'play': {'texts': {TEXT(0): 'Signed in as Kiwi.', TEXT(1): 'Mango', TEXT(2): '10 min', TEXT(4): 'Random', TEXT(5): ' ', TEXT(6): 'Mango (1612), 10+0',
+                       TEXT(7): 'Mango, your move'}, 'ints': {INT(0): 1, INT(1): 1, INT(2): 0}},
+    'practice': {'texts': {TEXT(0): 'Signed in as Kiwi.', TEXT(2): '10 min', TEXT(4): 'White', TEXT(7): 'None', TEXT(8): '3 of 8'}, 'ints': {INT(1): 0, INT(2): 0}},
     'board': {'texts': {TEXT(0): 'Your move.', TEXT(1): 'Mango  1612', TEXT(2): 'Kiwi  1500', TEXT(4): '9:41', TEXT(5): '9:58'}},
     'menu': {'texts': {TEXT(0): 'Your move. Mango offers a draw (Triangle).', TEXT(5): 'Accept their offer', TEXT(6): ' ', TEXT(7): ' '}, 'ints': {INT(0): 1, INT(1): 0}},
-    'account': {'texts': {TEXT(0): 'On a phone or PC on the same network, open~n~http://192.168.1.50:8721~n~and press Sign in with Lichess.'}, 'ints': {INT(0): 0}},
+    'settings': {'texts': {TEXT(0): 'On a phone or PC on the same network, open~n~http://192.168.1.50:8721~n~and press Sign in with Lichess.'}, 'ints': {INT(0): 0}},
 }
 
 if __name__ == '__main__': app.main()

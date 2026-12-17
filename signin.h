@@ -1,4 +1,4 @@
-// signin.h - the sign-in page: a tiny web server on the local network, up only while the phone shows Account. A
+// signin.h - the sign-in page: a tiny web server on the local network, up only while the phone shows Settings. A
 // phone or PC on the same network opens http://<console>:<port> and presses "Sign in with Lichess": Lichess asks them
 // to approve the app and sends them back here with a one-time code, which the console trades for its token
 // (OAuth with PKCE: the token goes from Lichess to the console over TLS and is never shown or typed). The page also

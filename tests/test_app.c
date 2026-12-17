@@ -44,13 +44,13 @@ int main(void) {
 
     // ---- first start: nobody signed in
     app_init(); run(100);
-    CHECK(has(0, "Not signed in")); CHECK_STR(stub_text(9), "Sign in"); CHECK_STR(stub_text(1), "Choose"); CHECK_STR(stub_text(2), "10 min"); CHECK_STR(stub_text(4), "Random");
+    CHECK(has(0, "Not signed in")); CHECK(has(0, "Settings tab")); CHECK_STR(stub_text(1), "Choose"); CHECK_STR(stub_text(2), "10 min"); CHECK_STR(stub_text(4), "Random");
     CHECK_INT(stub_int(0), 0); CHECK_INT(stub_int(1), 0);
     stub_press(EV_FC_CHALLENGE); CHECK(has(0, "Sign in first"));
     stub_press(EV_FC_COMPUTER); CHECK_INT(fake_requests("POST /api/challenge/ai"), 0);
 
-    // ---- the Lichess account page: its address is shown, the page takes the sign-in
-    stub_press(EV_FC_ACCOUNT); CHECK_INT(stub_page(), 3); run(100);
+    // ---- the Settings tab: the sign-in page's address is shown, the page takes the sign-in
+    stub_go(2); CHECK_INT(stub_page(), 2); run(100);
     CHECK(has(0, "http://") && has(0, "Sign in with Lichess")); CHECK_INT(stub_int(0), 0);
     const char *colon = strrchr(stub_text(0), ':'); int page_port = 0;
     { const char *h = strstr(stub_text(0), "http://"); if (h && (colon = strchr(h + 7, ':'))) page_port = atoi(colon + 1); }
@@ -61,8 +61,8 @@ int main(void) {
     if (f) { struct stat st; line[0] = 0; if (!fgets(line, sizeof line, f)) line[0] = 0; fclose(f); CHECK_STR(line, FAKE_TOKEN "\n"); CHECK(!stat(path, &st) && (st.st_mode & 077) == 0); }
     CHECK(strstr(stub_log(), FAKE_TOKEN) == NULL);            // the token is never logged
     stub_go(0); run(700);
-    CHECK_INT(post(page_port, "/token", "token=" FAKE_TOKEN), -1);   // the page is only up while Account is on screen
-    CHECK(has(0, "Signed in as Kiwi.")); CHECK_STR(stub_text(9), "Kiwi");
+    CHECK_INT(post(page_port, "/token", "token=" FAKE_TOKEN), -1);   // the page is only up while Settings is on screen
+    CHECK(has(0, "Signed in as Kiwi."));
     // the app restarts: the saved sign-in is used
     app_stop(); run(100); CHECK(has(0, "Not signed in"));
     app_init();
@@ -77,7 +77,12 @@ int main(void) {
     stub_press(PHONE_EV_LEFT | EV_FC_TIME); stub_press(PHONE_EV_LEFT | EV_FC_TIME); CHECK_STR(stub_text(2), "5 min + 3 s");
     stub_press(EV_FC_TIME); CHECK_STR(stub_text(2), "10 min");
     stub_press(PHONE_EV_LEFT | EV_FC_COLOR); CHECK_STR(stub_text(4), "Black"); stub_press(EV_FC_COLOR); stub_press(EV_FC_COLOR); CHECK_STR(stub_text(4), "White");
+    // Practice has its own time and color; its times are all on the clock
+    stub_go(1); run(50); CHECK(has(0, "Signed in as Kiwi.")); CHECK_STR(stub_text(8), "3 of 8"); CHECK_STR(stub_text(2), "10 min"); CHECK_STR(stub_text(4), "Random");
     stub_press(PHONE_EV_LEFT | EV_FC_LEVEL); CHECK_STR(stub_text(8), "2 of 8");
+    for (int i = 0; i < 4; i++) stub_press(EV_FC_PTIME);
+    CHECK_STR(stub_text(2), "5 min"); stub_press(PHONE_EV_LEFT | EV_FC_PTIME); CHECK_STR(stub_text(2), "30 min"); stub_press(EV_FC_PCOLOR); CHECK_STR(stub_text(4), "White");
+    stub_go(0); run(50); CHECK_STR(stub_text(2), "10 min"); CHECK_STR(stub_text(4), "White"); CHECK_STR(stub_text(1), "Mango");   // Play kept its own
 
     // ---- a challenge sent, withdrawn, sent again and taken
     stub_press(EV_FC_CHALLENGE);
@@ -87,7 +92,7 @@ int main(void) {
     stub_press(EV_FC_CHALLENGE); UNTIL(has(5, "Waiting"));
     CHECK_INT(stub_page(), 0);
     fake_answer(1);
-    UNTIL(stub_page() == 1);                                  // the game starts: the board comes up by itself
+    UNTIL(stub_page() == 3);                                  // the game starts: the board comes up by itself
     UNTIL(has(0, "Your move."));
     CHECK_STR(stub_text(2), "Kiwi  1500"); CHECK_STR(stub_text(1), "Mango  1600"); CHECK_STR(stub_text(5), "10:00"); CHECK_STR(stub_text(4), "10:00");
     UNTIL(stub_pictures() > 0);
@@ -115,13 +120,13 @@ int main(void) {
     UNTIL(!strcmp(fake_moves(id), "e2e4 e7e5 h2h3"));
     // Circle puts a picked-up piece down; with nothing in hand it goes back to the first page
     CHECK_INT(fake_opp_move(id, "b8c6"), 0); UNTIL(has(0, "Your move."));
-    tap(PHONE_PAD_DOWN); tap(PHONE_PAD_DOWN); tap(PHONE_PAD_CROSS); tap(PHONE_PAD_CIRCLE); CHECK_INT(stub_page(), 1);   // the h1 rook, picked up and put back
+    tap(PHONE_PAD_DOWN); tap(PHONE_PAD_DOWN); tap(PHONE_PAD_CROSS); tap(PHONE_PAD_CIRCLE); CHECK_INT(stub_page(), 3);   // the h1 rook, picked up and put back
     tap(PHONE_PAD_UP); tap(PHONE_PAD_CROSS); run(100); CHECK_STR(fake_moves(id), "e2e4 e7e5 h2h3 b8c6");   // (nothing was in hand any more)
     tap(PHONE_PAD_CIRCLE); CHECK_INT(stub_page(), 0);
     CHECK_STR(stub_text(7), "Mango, your move"); CHECK_INT(stub_int(1), 1); CHECK_INT(stub_int(2), 0);
 
     // ---- the phone is put away: a toast says when it is the player's move
-    stub_press(EV_FC_CONTINUE); CHECK_INT(stub_page(), 1); run(100);
+    stub_press(EV_FC_CONTINUE); CHECK_INT(stub_page(), 3); run(100);
     tap(PHONE_PAD_UP); tap(PHONE_PAD_UP);                     // (the cursor was left on h3; g1-f3 instead)
     stub_show(0); int toasts = stub_toasts();
     CHECK_INT(fake_opp_move(id, "g8f6"), -1);                 // (it is White's move)
@@ -136,16 +141,16 @@ int main(void) {
 
     // ---- the menu: a draw offered to the player, then resigning takes two presses
     fake_opp_draw(id, 1); UNTIL(has(0, "Mango offers a draw"));
-    tap(PHONE_PAD_TRIANGLE); CHECK_INT(stub_page(), 2); run(100);
+    tap(PHONE_PAD_TRIANGLE); CHECK_INT(stub_page(), 4); run(100);
     CHECK_STR(stub_text(5), "Accept their offer"); CHECK_INT(stub_int(0), 1); CHECK_INT(stub_int(1), 0); CHECK_STR(stub_text(6), " ");
-    stub_press(EV_FC_FLIP); CHECK_INT(stub_page(), 1); run(200);
+    stub_press(EV_FC_FLIP); CHECK_INT(stub_page(), 3); run(200);
     CHECK_STR(stub_text(1), "Kiwi  1500"); CHECK_STR(stub_text(2), "Mango  1600");   // the board turned: the player is at the top now
-    stub_go(2); stub_press(EV_FC_FLIP); run(100); CHECK_STR(stub_text(2), "Kiwi  1500");
-    stub_go(2); stub_press(EV_FC_RESIGN); CHECK_STR(stub_text(6), "Press again to resign"); CHECK_STR(fake_status(id), "started");
-    stub_press(EV_FC_RESIGN); CHECK_INT(stub_page(), 1);
+    stub_go(4); stub_press(EV_FC_FLIP); run(100); CHECK_STR(stub_text(2), "Kiwi  1500");
+    stub_go(4); stub_press(EV_FC_RESIGN); CHECK_STR(stub_text(6), "Press again to resign"); CHECK_STR(fake_status(id), "started");
+    stub_press(EV_FC_RESIGN); CHECK_INT(stub_page(), 3);
     UNTIL(!strcmp(fake_status(id), "resign")); UNTIL(has(0, "You resigned. You lost."));
-    stub_go(2); run(100); CHECK_INT(stub_int(0), 0);          // nothing left to do in the menu
-    stub_press(EV_FC_BACK); CHECK_INT(stub_page(), 1); run(50);
+    stub_go(4); run(100); CHECK_INT(stub_int(0), 0);          // nothing left to do in the menu
+    stub_press(EV_FC_BACK); CHECK_INT(stub_page(), 3); run(50);
     tap(PHONE_PAD_CIRCLE); CHECK_INT(stub_page(), 0); run(200);
     CHECK_STR(stub_text(7), "None"); CHECK_INT(stub_int(1), 0);   // the finished game was put away
 
@@ -154,7 +159,7 @@ int main(void) {
     fake_incoming("chalIN01", "Mango", 1612, "rapid", "standard");
     UNTIL(stub_int(0) == 1); CHECK_STR(stub_text(6), "Mango (1612), 10+0"); CHECK_INT(stub_toasts(), toasts);
     stub_press(EV_FC_ACCEPT);
-    UNTIL(stub_page() == 1); UNTIL(has(0, "Mango to move."));
+    UNTIL(stub_page() == 3); UNTIL(has(0, "Mango to move."));
     CHECK_STR(stub_text(2), "Kiwi  1500"); CHECK_STR(stub_text(1), "Mango  1600");   // Black this time, still at the bottom
     CHECK_INT(fake_opp_move("chalIN01", "e2e4"), 0); UNTIL(has(0, "Your move."));
     run(200); CHECK(cursor_at(3, 6));                         // e7, seen from Black's side
@@ -171,36 +176,39 @@ int main(void) {
     fake_game("promo001", 1, "mango", "a2a4 b7b5 a4b5 a7a6 b5a6 c8b7 a6b7 b8c6");
     UNTIL(stub_int(2) == 1);
     stub_press(EV_FC_NEXT); CHECK_STR(stub_text(7), "mango");
-    stub_press(EV_FC_CONTINUE); CHECK_INT(stub_page(), 1);
+    stub_press(EV_FC_CONTINUE); CHECK_INT(stub_page(), 3);
     UNTIL(has(0, "Your move.")); run(200); CHECK(cursor_at(4, 6));
     taps(PHONE_PAD_LEFT, 3); taps(PHONE_PAD_UP, 5); run(50); CHECK(cursor_at(1, 1));   // b7
     tap(PHONE_PAD_CROSS); tap(PHONE_PAD_UP); tap(PHONE_PAD_CROSS);
     UNTIL(has(0, "Promote to")); CHECK_STR(fake_moves("promo001"), "a2a4 b7b5 a4b5 a7a6 b5a6 c8b7 a6b7 b8c6");
-    tap(PHONE_PAD_CIRCLE); UNTIL(has(0, "Your move.")); CHECK_INT(stub_page(), 1);     // changed their mind
+    tap(PHONE_PAD_CIRCLE); UNTIL(has(0, "Your move.")); CHECK_INT(stub_page(), 3);     // changed their mind
     tap(PHONE_PAD_CROSS); UNTIL(has(0, "Promote to"));       // (the pawn is still in hand)
     taps(PHONE_PAD_RIGHT, 5); taps(PHONE_PAD_LEFT, 2);        // queen, rook, bishop, knight: to the knight's end and back to the rook
     tap(PHONE_PAD_CROSS);
     UNTIL(ends(fake_moves("promo001"), " b7b8r"));
     // the opponent leaves: the menu offers the win
     fake_gone("promo001", 1, 0); UNTIL(has(0, "claim the win"));
-    stub_go(2); run(100); CHECK_INT(stub_int(1), 1);
+    stub_go(4); run(100); CHECK_INT(stub_int(1), 1);
     stub_press(EV_FC_CLAIM);
     UNTIL(!strcmp(fake_status("promo001"), "timeout")); UNTIL(has(0, "They left the game. You won.")); run(50);
     tap(PHONE_PAD_CIRCLE); CHECK_INT(stub_page(), 0);
 
     // ---- the computer
-    stub_press(EV_FC_COMPUTER);
-    UNTIL(stub_page() == 1); UNTIL(has(0, "Your move.")); CHECK_STR(stub_text(1), "Stockfish level 2"); CHECK_INT(fake_requests("POST /api/challenge/ai"), 1);
-    stub_go(2); run(100); CHECK_STR(stub_text(6), "Call the game off");
+    stub_go(1); stub_press(EV_FC_COMPUTER);
+    UNTIL(stub_page() == 3); UNTIL(has(0, "Your move.")); CHECK_STR(stub_text(1), "Stockfish level 2"); CHECK_INT(fake_requests("POST /api/challenge/ai"), 1);
+    stub_go(4); run(100); CHECK_STR(stub_text(6), "Call the game off");
     stub_press(EV_FC_RESIGN); UNTIL(has(0, "The game was called off.")); run(50);
-    tap(PHONE_PAD_CIRCLE); CHECK_INT(stub_page(), 0);
+    tap(PHONE_PAD_CIRCLE); CHECK_INT(stub_page(), 1);   // back to the tab it was started from
+
+    // About: nothing of ours is painted there, and the app goes on behind it
+    stub_go(5); run(100); CHECK_INT(stub_page(), 5); stub_go(1); run(50); CHECK(has(0, "Signed in as Kiwi."));
 
     // ---- signing out: Lichess is told, the saved token goes
-    stub_press(EV_FC_ACCOUNT); run(100); CHECK(has(0, "Signed in as Kiwi."));
+    stub_go(2); run(100); CHECK(has(0, "Signed in as Kiwi."));
     stub_press(EV_FC_SIGNOUT);
     UNTIL(fake_revoked() == 1); CHECK(access(path, F_OK) != 0);
     UNTIL(!has(0, "Signed in as")); CHECK_INT(stub_int(0), 0);
-    stub_go(0); run(100); CHECK(has(0, "Not signed in")); CHECK_STR(stub_text(9), "Sign in"); CHECK_INT(stub_int(0), 0);
+    stub_go(0); run(100); CHECK(has(0, "Not signed in")); CHECK_INT(stub_int(0), 0);
     CHECK(strstr(stub_log(), FAKE_TOKEN) == NULL);
     app_stop(); fake_stop();
     T_END();

@@ -1,4 +1,4 @@
-// app.c - Fruit Chess: chess on Lichess from the phone. lichess.c talks to Lichess on its own threads; this file is
+// app.c - FruitChess: chess on Lichess from the phone. lichess.c talks to Lichess on its own threads; this file is
 // the phone's side: every tenth of a second it takes a copy of what Lichess said (li_get), works out the position
 // with chess.c, and puts the page on screen. On the Board page the D-pad, Cross, Circle and Triangle are read from
 // the controller and the board is a picture drawn here (draw.c) and sent as the page's live picture.
@@ -17,17 +17,19 @@
 #include "lichess.h"
 #include "signin.h"
 
-enum { P_HOME, P_BOARD, P_MENU, P_ACCOUNT };
+enum { P_PLAY, P_PRACTICE, P_SETTINGS, P_BOARD, P_MENU, P_ABOUT, N_PAGES };   // (layout.py; the first three are the tabs)
 static const struct { const char *name; int limit, inc, days; } TIMES[] = {
     {"5 min", 300, 0, 0}, {"5 min + 3 s", 300, 3, 0}, {"10 min", 600, 0, 0}, {"10 min + 5 s", 600, 5, 0},
     {"15 min + 10 s", 900, 10, 0}, {"30 min", 1800, 0, 0}, {"1 day a move", 0, 0, 1}, {"3 days a move", 0, 0, 3}};
 #define N_TIMES ((int)(sizeof TIMES / sizeof TIMES[0]))
+#define N_CLOCKS 6   // the first six are on the clock: what the computer plays
 static const char *const COLORS[] = {"Random", "White", "Black"}, *const COLOR_KEYS[] = {"random", "white", "black"};
 
-static int page;
+static int page, tab;                          // the page on screen; the tab last on screen, where Circle on the board goes
 static li_snap S;
-static char opponent[LI_NAME]; static int time_i, color_i, level;
+static char opponent[LI_NAME]; static int time_i, color_i, level, ptime_i, pcolor_i;   // (p: Practice's own)
 static int pick;                               // which ongoing game "Continue" shows
+static char pick_id[16];                       // ... and the one it is to show once Lichess lists it: the game just opened
 static int note_seen, started_seen, fail_seen;
 static char note_text[160]; static double note_until;
 static char known_in[4][16]; static int n_known_in;   // challenges already announced
@@ -184,7 +186,7 @@ static int pad(double now) {
     if (go & PHONE_PAD_RIGHT) step(1, 0);
     if (pressed & PHONE_PAD_CROSS) cross(now);
     if (pressed & PHONE_PAD_CIRCLE) {
-        if (promo) promo = 0; else if (sel >= 0) { sel = -1; targets = 0; } else phone_page(P_HOME);
+        if (promo) promo = 0; else if (sel >= 0) { sel = -1; targets = 0; } else phone_page(tab);
     }
     if (pressed & PHONE_PAD_TRIANGLE) phone_page(P_MENU);
     return go || (pressed & (PHONE_PAD_CROSS | PHONE_PAD_CIRCLE)) != 0;
@@ -271,35 +273,43 @@ static void paint_menu(double now) {
     if (live && g->gone && !claim) T(7, "in %d s", claim_left(now)); else T(7, " ");
     I(0, live); I(1, claim);
 }
-static void paint_home(double now) {
+// the first lines of Play and Practice: the connection, then the last note; and the games to go on with
+static void paint_common(double now) {
     char st[400];
     switch (S.state) {
-    case LI_SIGNED_OUT: snprintf(st, sizeof st, "Not signed in. Open Lichess account, at the bottom, to sign in."); break;
+    case LI_SIGNED_OUT: snprintf(st, sizeof st, "Not signed in. Sign in on the Settings tab."); break;
     case LI_CONNECTING: snprintf(st, sizeof st, "Connecting to Lichess..."); break;
-    case LI_BAD_TOKEN: snprintf(st, sizeof st, "Lichess didn't accept the sign-in. Open Lichess account to sign in again."); break;
+    case LI_BAD_TOKEN: snprintf(st, sizeof st, "Lichess didn't accept the sign-in. Sign in again on the Settings tab."); break;
     case LI_OFFLINE: snprintf(st, sizeof st, "Lichess can't be reached. Trying again."); break;
     default: snprintf(st, sizeof st, "Signed in as %s.", clean(S.me));
     }
     if (S.state == LI_ONLINE && S.game.open == LI_GAME_OVER) { size_t k = strlen(st); snprintf(st + k, sizeof st - k, " Last game: "); k = strlen(st); result_text(st + k, sizeof st - k); }
     if (now < note_until) { size_t k = strlen(st); snprintf(st + k, sizeof st - k, "~n~%s", clean(note_text)); }
     T(0, "%s", st);
+    if (pick >= S.n_games) pick = 0;
+    if (S.n_games) {
+        const li_ongoing *o = &S.games[pick]; int open = !strcmp(o->id, S.game.id);
+        T(7, "%s%s", clean(o->opponent), open && my_turn() ? ", your move" : open && S.game.open == LI_GAME_LIVE ? ", their move" : "");
+    } else T(7, "%s", S.game.open == LI_GAME_OVER ? "Last game" : "None");
+    I(1, S.n_games > 0 || S.game.open == LI_GAME_OVER); I(2, S.n_games > 1);
+}
+static void paint_practice(double now) {
+    paint_common(now);
+    T(2, "%s", TIMES[ptime_i].name); T(4, "%s", COLORS[pcolor_i]); T(8, "%d of 8", level);
+}
+static void paint_play(double now) {
+    paint_common(now);
     T(1, "%s", opponent[0] ? clean(opponent) : "Choose"); T(2, "%s", TIMES[time_i].name); T(4, "%s", COLORS[color_i]);
     T(5, "%s", S.out == LI_OUT_SENDING ? "Sending..." : S.out == LI_OUT_WAITING ? "Waiting. Press to cancel" : " ");
     if (S.n_in) {
         const li_challenge *c = &S.in[0];
         if (c->rating) T(6, "%s (%d), %s", clean(c->from), c->rating, clean(c->time)); else T(6, "%s, %s", clean(c->from), clean(c->time));
     } else T(6, "None");
-    if (pick >= S.n_games) pick = 0;
-    if (S.n_games) {
-        const li_ongoing *o = &S.games[pick]; int open = !strcmp(o->id, S.game.id);
-        T(7, "%s%s", clean(o->opponent), open && my_turn() ? ", your move" : open && S.game.open == LI_GAME_LIVE ? ", their move" : "");
-    } else T(7, "%s", S.game.open == LI_GAME_OVER ? "Last game" : "None");
-    T(8, "%d of 8", level); T(9, "%s", S.state == LI_ONLINE ? clean(S.me) : S.state == LI_SIGNED_OUT || S.state == LI_BAD_TOKEN ? "Sign in" : "...");
-    I(0, S.n_in > 0); I(1, S.n_games > 0 || S.game.open == LI_GAME_OVER); I(2, S.n_games > 1);
+    I(0, S.n_in > 0);
 }
-static void paint_account(double now) {
+static void paint_settings(double now) {
     char ip[48], where[400], st[500];
-    if (!signin_up) snprintf(where, sizeof where, "The sign-in page couldn't start. Leave this page and open it again.");
+    if (!signin_up) snprintf(where, sizeof where, "The sign-in page couldn't start. Go to another tab and come back.");
     else if (signin_local_ip(ip, sizeof ip)) snprintf(where, sizeof where, "The console has no network address, so the sign-in page can't be reached.");
     else snprintf(where, sizeof where, "On a phone or PC on the same network, open~n~http://%s:%d~n~and press Sign in with Lichess.", ip, signin_port);
     if (S.state == LI_ONLINE) snprintf(st, sizeof st, "Signed in as %s.~n~To use another account: %s", clean(S.me), where);
@@ -309,7 +319,14 @@ static void paint_account(double now) {
     T(0, "%s", st); I(0, S.state != LI_SIGNED_OUT);
 }
 static void paint(double now) {
-    if (page == P_BOARD) paint_board(now); else if (page == P_MENU) paint_menu(now); else if (page == P_ACCOUNT) paint_account(now); else paint_home(now);
+    switch (page) {
+    case P_PLAY: paint_play(now); break;
+    case P_PRACTICE: paint_practice(now); break;
+    case P_SETTINGS: paint_settings(now); break;
+    case P_BOARD: paint_board(now); break;
+    case P_MENU: paint_menu(now); break;
+    default: break;   // About has nothing of ours on it
+    }
 }
 
 // ---- what changed at Lichess since the last look
@@ -317,28 +334,29 @@ static void refresh(double now) {
     li_get(&S);
     if (S.note_gen != note_seen) { note_seen = S.note_gen; say(S.note, now); }
     if (S.started_gen != started_seen) {   // a game the player asked for (a challenge taken, the computer) has begun
-        started_seen = S.started_gen; li_open(S.started); li_get(&S);
-        if (phone_shown() != 0) phone_page(P_BOARD); else phone_toast("Fruit Chess", "Your game has started.");
+        started_seen = S.started_gen; li_open(S.started); snprintf(pick_id, sizeof pick_id, "%s", S.started); li_get(&S);
+        if (phone_shown() != 0) phone_page(P_BOARD); else phone_toast("FruitChess", "Your game has started.");
     }
     if (S.state == LI_ONLINE && S.game.open == LI_GAME_NONE && S.n_games > 0 && page != P_BOARD) { li_open(S.games[0].id); li_get(&S); }   // follow a game: its moves bring "your move"
     sync_game(now);
+    if (pick_id[0]) for (int i = 0; i < S.n_games; i++) if (!strcmp(S.games[i].id, pick_id)) { pick = i; pick_id[0] = 0; break; }
     // a challenge not seen before
     for (int i = 0; i < S.n_in; i++) {
         int known = 0; for (int k = 0; k < n_known_in; k++) known |= !strcmp(known_in[k], S.in[i].id);
-        if (!known && (phone_shown() == 0 || page != P_HOME)) { char b[160]; snprintf(b, sizeof b, "%s challenges you: %s", clean(S.in[i].from), clean(S.in[i].time)); phone_toast("Fruit Chess", b); }
+        if (!known && (phone_shown() == 0 || page != P_PLAY)) { char b[160]; snprintf(b, sizeof b, "%s challenges you: %s", clean(S.in[i].from), clean(S.in[i].time)); phone_toast("FruitChess", b); }
     }
     n_known_in = S.n_in; for (int i = 0; i < S.n_in; i++) snprintf(known_in[i], sizeof known_in[i], "%s", S.in[i].id);
     // the turn came, or the game ended, while the board wasn't up
-    int turn = my_turn(), away = phone_shown() == 0 || page == P_HOME || page == P_ACCOUNT;
-    if (turn && !was_my_turn && away && plies > 0) { char b[160]; snprintf(b, sizeof b, "Your move against %s.", them()); phone_toast("Fruit Chess", b); }
-    if (S.game.open == LI_GAME_OVER && was_open == LI_GAME_LIVE && away) { char b[160]; result_text(b, sizeof b); phone_toast("Fruit Chess", b); }
+    int turn = my_turn(), away = phone_shown() == 0 || (page != P_BOARD && page != P_MENU);
+    if (turn && !was_my_turn && away && plies > 0) { char b[160]; snprintf(b, sizeof b, "Your move against %s.", them()); phone_toast("FruitChess", b); }
+    if (S.game.open == LI_GAME_OVER && was_open == LI_GAME_LIVE && away) { char b[160]; result_text(b, sizeof b); phone_toast("FruitChess", b); }
     was_my_turn = turn; was_open = S.game.open;
     paint(now);
 }
 
 static int online(double now) {
     if (S.state == LI_ONLINE) return 1;
-    say(S.state == LI_SIGNED_OUT || S.state == LI_BAD_TOKEN ? "Sign in first: Lichess account, at the bottom." : "Not connected to Lichess yet.", now);
+    say(S.state == LI_SIGNED_OUT || S.state == LI_BAD_TOKEN ? "Sign in first, on the Settings tab." : "Not connected to Lichess yet.", now);
     return 0;
 }
 static int name_ok(const char *s) {
@@ -354,6 +372,8 @@ void app_init(void) {
     phone_pref_text("opponent", opponent, sizeof opponent, ""); if (!name_ok(opponent)) opponent[0] = 0;
     time_i = phone_pref_int("time", 2); if (time_i < 0 || time_i >= N_TIMES) time_i = 2;
     color_i = phone_pref_int("color", 0); if (color_i < 0 || color_i > 2) color_i = 0;
+    ptime_i = phone_pref_int("ptime", time_i); if (ptime_i < 0 || ptime_i >= N_CLOCKS) ptime_i = 2;   // (first time: as on Play)
+    pcolor_i = phone_pref_int("pcolor", color_i); if (pcolor_i < 0 || pcolor_i > 2) pcolor_i = 0;
     level = phone_pref_int("level", 3); if (level < 1 || level > 8) level = 3;
     li_get(&S); note_seen = S.note_gen; started_seen = S.started_gen; fail_seen = S.move_failed;
     ch_start(&base); view = base;
@@ -376,14 +396,15 @@ void app_tick(double now) {
 
 void app_event(int ev) {
     double now = g_now = phone_now(); int left = PHONE_EV_IS_LEFT(ev); if (left) ev &= ~PHONE_EV_LEFT;
-    if (ev >= PHONE_EV_PAGE(0) && ev < PHONE_EV_PAGE(4)) {
+    if (ev >= PHONE_EV_PAGE(0) && ev < PHONE_EV_PAGE(N_PAGES)) {
         int to = ev - PHONE_EV_PAGE(0), from = page; page = to;
-        signin_page(to == P_ACCOUNT);
+        if (to <= P_SETTINGS) tab = to;
+        signin_page(to == P_SETTINGS);
         if (to == P_BOARD) { pad_armed = 0; rep_btn = 0; unsent = 1; was_visible = 0; }
-        if (to == P_HOME && from == P_BOARD && S.game.open >= LI_GAME_OVER) li_close_game();   // a finished game is put away
+        if (to <= P_SETTINGS && (from == P_BOARD || from == P_MENU) && S.game.open >= LI_GAME_OVER) li_close_game();   // a finished game is put away
         if (to != P_MENU) resign_armed = 0;
     }
-    else if (ev == PHONE_EV_SHOWN) { signin_page(page == P_ACCOUNT); unsent = 1; }
+    else if (ev == PHONE_EV_SHOWN) { signin_page(page == P_SETTINGS); unsent = 1; }
     else if (ev == PHONE_EV_HIDDEN) signin_page(0);
     else if (ev == EV_FC_OPPONENT) phone_text_input("Opponent's Lichess username", opponent, 30);
     else if (ev == PHONE_EV_TEXT) {
@@ -397,6 +418,8 @@ void app_event(int ev) {
     }
     else if (ev == EV_FC_TIME) { time_i = turn(time_i, N_TIMES, left); phone_pref_set_int("time", time_i); }
     else if (ev == EV_FC_COLOR) { color_i = turn(color_i, 3, left); phone_pref_set_int("color", color_i); }
+    else if (ev == EV_FC_PTIME) { ptime_i = turn(ptime_i, N_CLOCKS, left); phone_pref_set_int("ptime", ptime_i); }
+    else if (ev == EV_FC_PCOLOR) { pcolor_i = turn(pcolor_i, 3, left); phone_pref_set_int("pcolor", pcolor_i); }
     else if (ev == EV_FC_LEVEL) { level = 1 + turn(level - 1, 8, left); phone_pref_set_int("level", level); }
     else if (ev == EV_FC_CHALLENGE) {
         if (S.out == LI_OUT_SENDING || S.out == LI_OUT_WAITING) { li_challenge_cancel(); say("Challenge withdrawn.", now); }
@@ -414,11 +437,9 @@ void app_event(int ev) {
     else if (ev == EV_FC_NEXT) { if (S.n_games) pick = (pick + 1) % S.n_games; }
     else if (ev == EV_FC_COMPUTER) {
         if (online(now)) {
-            int t = TIMES[time_i].days ? 4 : time_i;   // (the computer plays on the clock)
-            phone_pref_save(); li_play_ai(level, TIMES[t].limit, TIMES[t].inc, COLOR_KEYS[color_i]); say("Asking Lichess for a game against the computer...", now);
+            phone_pref_save(); li_play_ai(level, TIMES[ptime_i].limit, TIMES[ptime_i].inc, COLOR_KEYS[pcolor_i]); say("Asking Lichess for a game against the computer...", now);
         }
     }
-    else if (ev == EV_FC_ACCOUNT) phone_page(P_ACCOUNT);
     else if (ev == EV_FC_SIGNOUT) sign_out(now);
     else if (ev == EV_FC_BACK) phone_page(P_BOARD);
     else if (ev == EV_FC_FLIP) { flip = !flip; phone_page(P_BOARD); }
