@@ -37,7 +37,7 @@ look.icon = icon
 
 ICON = os.path.join(HERE, 'icon.png')   # our own drawing (tools/make_icon.py)
 TABS = [('Play', 'knight'), ('Practice', 'computer'), ('Settings', 'sliders')]
-app = App(name='FruitChess', slug='fruitchess', glyph='APP_ICON_AI_ASSISTANT_SMALL', icon=ICON, version='0.2.1', author='rigid94',
+app = App(name='FruitChess', slug='fruitchess', glyph='APP_ICON_AI_ASSISTANT_SMALL', icon=ICON, version='0.2.2', author='rigid94',
           description='Play chess on Lichess against a friend or the computer, on the phone',
           # (the game's text runs wider than the preview's: every line here is kept short)
           about=dict(by='by rigid94',

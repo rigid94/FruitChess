@@ -68,7 +68,7 @@ console's ELF loader (port 9021) with FruitBasket 0.3.0 running. It takes one of
 
 ## Building
 
-Needs Docker and FruitBasket's source (v0.3.3) next to this folder as `..\FruitBasket`, or `FRUITBASKET` set to it.
+Needs Docker and FruitBasket's source (v0.3.4) next to this folder as `..\FruitBasket`, or `FRUITBASKET` set to it.
 
 ```
 .\build.ps1            build\fruitchess.elf
